@@ -12,8 +12,10 @@ function go(y,fast){y=Math.max(0,Math.min(y,document.documentElement.scrollHeigh
 history.scrollRestoration='manual';
 
 /* ── сторінки: #sajty, #case-bhcm, #kontakty … */
-function route(back){
-  const id=location.hash.slice(1)||'home';let v=$('#v-'+CSS.escape(id));const name=v?id:'home';v=v||$('#v-home');
+// Якорі головної (#roboty тощо) в адресу не пишемо: після оновлення сайт завжди починається з першого екрана
+const clean=()=>location.pathname+location.search;
+function route(back,to){
+  const id=to||location.hash.slice(1)||'home';let v=$('#v-'+CSS.escape(id));const name=v?id:'home';v=v||$('#v-home');
   $('#menu').hidden=true;$('#burger').setAttribute('aria-expanded','false');
   const was=cur,change=name!==cur;
   if(change){
@@ -27,9 +29,9 @@ function route(back){
   else go(0,true);
   if(change&&v.canvas)v.canvas.enter();
 }
-let busy=false;
+let busy=false,touched=false;['pointerdown','wheel','keydown','touchstart'].forEach(n=>addEventListener(n,()=>touched=true,{passive:true,once:true}));
 function open(h){const t=h.slice(1),v=$('#v-'+CSS.escape(t)),next=v?t:'home';
-  const run=()=>{busy=false;try{history.pushState(null,'',h)}catch{location.hash=h;return}route()};
+  const run=()=>{busy=false;const same=next===cur&&next==='home';try{if(!same)history.pushState(null,'',next==='home'?clean():h)}catch{}route(false,t)};
   if(next===cur){run();return}
   if(busy)return;busy=true;$('#v-'+CSS.escape(cur)).classList.add('out');setTimeout(run,170)}
 document.addEventListener('click',e=>{const a=e.target.closest('a[href^="#"]');if(!a||e.defaultPrevented||e.ctrlKey||e.metaKey||e.shiftKey||e.button)return;e.preventDefault();open(a.getAttribute('href'))});
@@ -98,4 +100,5 @@ class Canvas{
       a.el.style.transform=`translate3d(${(a.x*q+x-a.w/2).toFixed(1)}px,${(a.y*q+y-a.h/2).toFixed(1)}px,0) rotate(${a.r})`})}
 }
 $$('.sec').forEach(v=>v.canvas=new Canvas(v));
-route(false);if(location.hash)addEventListener('load',()=>{if(cur==='home'){const x=document.getElementById(location.hash.slice(1));if(x)go(x.getBoundingClientRect().top+scrollY,true)}});
+if(location.hash&&!$('#v-'+CSS.escape(location.hash.slice(1)))||location.hash==='#home')try{history.replaceState(null,'',clean())}catch{}
+route();if(cur==='home')addEventListener('load',()=>{if(cur==='home'&&!touched)go(0,true)});
