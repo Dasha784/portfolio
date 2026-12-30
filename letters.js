@@ -3,7 +3,6 @@ const GLYPHS={"P":{"w":64.8,"d":"M21.5 86.4L6.6 86.4L6.6 13.6L35 13.6Q43.3 13.6 
 const WORD=[...'PoRtFOLiO'];
 const {Engine,Bodies,Body,Composite,Constraint,Vertices}=window.Matter||{};
 const stage=document.getElementById('stage'),svg=document.getElementById('pile');
-const under=()=>{const p=document.createElement('i');p.style.cssText='position:fixed;visibility:hidden;height:100lvh';document.body.append(p);const a=p.offsetHeight;p.style.height='100svh';const b=p.offsetHeight;p.remove();return Math.max(0,a-b)};
 const STEP=1000/120,MAX=52;
 let engine,letters=[],walls=[],W=0,H=0,size,free=false,drag=null,last=0,rest=0,timers=[],seen=true;
 function makeLetter(ch){
@@ -19,41 +18,61 @@ function makeLetter(ch){
 function place(l,x,y,a){const dx=l.origin.x-l.w/2,dy=l.origin.y-size/2,c=Math.cos(a),s=Math.sin(a);Body.setAngle(l.body,a);Body.setPosition(l.body,{x:x+dx*c-dy*s,y:y+dx*s+dy*c})}
 function arc(items,cy,R,gap){let x=-(items.reduce((s,l)=>s+l.w,0)+gap*(items.length-1))/2;for(const l of items){const a=(x+l.w/2)/R;place(l,W/2+R*Math.sin(a),cy+R*(1-Math.cos(a)),a);x+=l.w+gap}}
 function draw(){for(const l of letters){const {x,y}=l.body.position;l.el.setAttribute('transform',`translate(${x.toFixed(2)} ${y.toFixed(2)}) rotate(${(l.body.angle*180/Math.PI).toFixed(2)}) scale(${l.k}) translate(${-l.origin.x/l.k} ${-l.origin.y/l.k})`)}}
+/* ── телефон: без куч. Слово плавно сідає під текст і лишається рівним; літеру можна взяти й кинути, вона пружно повертається на місце */
+let soft=false,homes=[];
+function home(cy){const row=(a,y,gap)=>{const R=W*1.6;let x=-(a.reduce((s,q)=>s+q.w,0)+gap*(a.length-1))/2;return a.map(q=>{const t=(x+q.w/2)/R;x+=q.w+gap;return{x:W/2+R*Math.sin(t),y:y+R*(1-Math.cos(t)),a:t}})};return[...row(letters.slice(0,4),cy-size*.51,-size*.02),...row(letters.slice(4),cy+size*.51,-size*.03)]}
+function put(q){const c=Math.cos(q.a),s=Math.sin(q.a);q.el.setAttribute('transform',`translate(${q.x.toFixed(1)} ${q.y.toFixed(1)}) rotate(${(q.a*180/Math.PI).toFixed(2)}) scale(${q.k}) translate(${-q.w/q.k/2} -50)`)}
+function phoneStart(skip){
+  soft=true;free=false;const of=stage.querySelector('.offer'),top=of.offsetTop+of.offsetHeight+14,room=H-top-18;
+  size=Math.min(W*.31,H*.17,room/2.25);letters=[...WORD].map(ch=>{const g=GLYPHS[ch],el=document.createElementNS('http://www.w3.org/2000/svg','g'),q=size/100;el.innerHTML=`<path class="hit" d="${g.d}"/><path d="${g.d}"/>`;svg.append(el);return{el,k:q,w:g.w*q,vx:0,vy:0,va:0,x:0,y:0,a:0}});
+  const go=()=>{homes=home(top+room/2);rest=0;free=true;stage.classList.add('fly','done')};
+  if(skip){homes=home(top+room/2);letters.forEach((q,i)=>{Object.assign(q,homes[i]);put(q)});free=true;stage.classList.add('fly','done')}
+  else{homes=home(H*.44);letters.forEach((q,i)=>{Object.assign(q,homes[i]);put(q)});timers.push(setTimeout(go,1000))}
+}
+function phoneStep(f){let live=false;letters.forEach((q,i)=>{const h=homes[i];if(drag?.l===q){q.vx=(drag.x-q.x)*.35;q.vy=(drag.y-q.y)*.35;q.x+=q.vx*f;q.y+=q.vy*f;q.a+=(Math.max(-.5,Math.min(.5,q.vx*.02))-q.a)*.2*f;live=true}
+  else{q.vx=(q.vx+(h.x-q.x)*.035*f)*Math.pow(.84,f);q.vy=(q.vy+(h.y-q.y)*.035*f)*Math.pow(.84,f);q.va=(q.va+(h.a-q.a)*.05*f)*Math.pow(.82,f);q.x+=q.vx*f;q.y+=q.vy*f;q.a+=q.va*f;
+    const m=size*.4;if(q.x<m||q.x>W-m){q.x=Math.max(m,Math.min(W-m,q.x));q.vx*=-.5}if(q.y<m||q.y>H-m){q.y=Math.max(m,Math.min(H-m,q.y));q.vy*=-.5}
+    if(Math.abs(q.vx)+Math.abs(q.vy)>.02||Math.abs(h.x-q.x)+Math.abs(h.y-q.y)>.2)live=true;else{q.x=h.x;q.y=h.y;q.a=h.a}}put(q)});rest=live?0:200}
 function start(skip){
-  if(!window.Matter){stage.classList.add('done','fly');return}
   timers.forEach(clearTimeout);timers=[];drag=null;free=false;stage.classList.remove('done','fly');svg.textContent='';
-  W=stage.clientWidth;H=stage.clientHeight-under();const phone=W<700;
-  size=phone?Math.min(W*.31,H*.17):Math.min(W*.161,H*.27);
+  W=stage.clientWidth;H=stage.clientHeight;const phone=W<768;rest=0;soft=false;
+  if(phone){phoneStart(skip);return}
+  if(!window.Matter){stage.classList.add('done','fly');return}
+  size=Math.min(W*.161,H*.27);
   engine=Engine.create({gravity:{y:1.5},positionIterations:12,velocityIterations:10});
   const o={isStatic:true,friction:.8,restitution:.2},t=400;
   walls=[Bodies.rectangle(W/2,H+t/2,W*4,t,o),Bodies.rectangle(-t/2,H/2,t,H*8,o),Bodies.rectangle(W+t/2,H/2,t,H*8,o),Bodies.rectangle(W/2,-H-t/2,W*4,t,o)];
   Composite.add(engine.world,walls);letters=WORD.map(makeLetter);
-  if(phone){arc(letters.slice(0,4),H*.34,W*1.6,-size*.02);arc(letters.slice(4),H*.34+size*1.02,W*1.6,-size*.03)}else arc(letters,H*.46,W*1.32,-size*.026);
+  arc(letters,H*.46,W*1.32,-size*.026);
   draw();
   if(skip){drop();for(let i=0;i<900;i++)tick();draw();stage.classList.add('done')}
-  else timers.push(setTimeout(drop,1400),setTimeout(()=>stage.classList.add('done'),2500));
+  else timers.push(setTimeout(drop,1000),setTimeout(()=>stage.classList.add('done'),1700));
 }
-function drop(){free=true;rest=0;stage.classList.add('fly');letters.forEach(l=>{Composite.add(engine.world,l.body);Body.setVelocity(l.body,{x:(W/2-l.body.position.x)*.011+(Math.random()-.5)*3,y:-4-Math.random()*9});Body.setAngularVelocity(l.body,(Math.random()-.5)*.16)})}
-function tick(){Engine.update(engine,STEP);for(const {body:b} of letters){const v=b.velocity,s=Math.hypot(v.x,v.y);if(s>MAX)Body.setVelocity(b,{x:v.x*MAX/s,y:v.y*MAX/s});const p=b.position;if(p.x<-size||p.x>W+size||p.y>H+size){Body.setPosition(b,{x:W/2,y:-size});Body.setVelocity(b,{x:0,y:0})}}}
+/* падіння кероване: перші 2,5 с кожна літера вирівнюється над своїм місцем, тож слово стає на підлогу рядком, а не купою */
+let settle=0;
+function drop(){free=true;rest=0;stage.classList.add('fly');letters.forEach(l=>{Composite.add(engine.world,l.body);Body.setVelocity(l.body,{x:0,y:0})});settle=300}
+function tick(){if(settle>0){settle--;if(drag)settle=0;else letters.forEach((l,i)=>{const b=l.body;Body.setAngularVelocity(b,-b.angle*.1);Body.setVelocity(b,{x:b.velocity.x*.9,y:b.velocity.y})})}Engine.update(engine,STEP);for(const {body:b} of letters){const v=b.velocity,s=Math.hypot(v.x,v.y);if(s>MAX)Body.setVelocity(b,{x:v.x*MAX/s,y:v.y*MAX/s});const p=b.position;if(p.x<-size||p.x>W+size||p.y>H+size){Body.setPosition(b,{x:W/2,y:-size});Body.setVelocity(b,{x:0,y:0})}}}
 let acc=0;
 function frame(now){const dt=Math.min(now-last,50);last=now;
-  if(free&&seen&&W&&(drag||rest<120)){acc+=dt;while(acc>=STEP){tick();acc-=STEP}rest=letters.every(l=>l.body.speed<.12&&Math.abs(l.body.angularVelocity)<.002)?rest+1:0;draw()}
+  if(soft&&free&&seen&&(drag||rest<120))phoneStep(Math.min(2.5,dt/16.7));
+  else if(!soft&&free&&seen&&W&&(drag||rest<120)){acc+=dt;while(acc>=STEP){tick();acc-=STEP}rest=letters.every(l=>l.body.speed<.12&&Math.abs(l.body.angularVelocity)<.002)?rest+1:0;draw()}
   requestAnimationFrame(frame)}
 const point=e=>{const r=svg.getBoundingClientRect();return{x:e.clientX-r.left,y:e.clientY-r.top}};
 const find=e=>letters.find(q=>q.el.contains(e.target));
 svg.addEventListener('pointerdown',e=>{const l=find(e);if(!l||drag||!free)return;e.preventDefault();const p=point(e);svg.setPointerCapture(e.pointerId);
+  if(soft){l.el.classList.add('held');svg.append(l.el);drag={l,id:e.pointerId,from:p,x:p.x,y:p.y,moved:false};rest=0;return}
   const link=Constraint.create({pointA:p,bodyB:l.body,pointB:{x:p.x-l.body.position.x,y:p.y-l.body.position.y},length:0,stiffness:.3,damping:.05});
   Composite.add(engine.world,link);l.el.classList.add('held');svg.append(l.el);drag={l,link,id:e.pointerId,from:p,moved:false};rest=0});
 svg.addEventListener('pointermove',e=>{
   if(!drag){ // мишка легенько штовхає літери, коли проходить повз
-    if(e.pointerType==='mouse'&&free){const l=find(e),m=Math.hypot(e.movementX,e.movementY);if(l&&m>3){const k=Math.min(m,30)/m*.16,v=l.body.velocity;Body.setVelocity(l.body,{x:v.x+e.movementX*k,y:v.y+e.movementY*k-.5});rest=0}}
+    if(e.pointerType==='mouse'&&free&&!soft){const l=find(e),m=Math.hypot(e.movementX,e.movementY);if(l&&m>3){const k=Math.min(m,30)/m*.16,v=l.body.velocity;Body.setVelocity(l.body,{x:v.x+e.movementX*k,y:v.y+e.movementY*k-.5});rest=0}}
     return}
-  if(e.pointerId!==drag.id)return;const p=point(e);drag.link.pointA={x:Math.max(0,Math.min(W,p.x)),y:Math.max(0,Math.min(H,p.y))};if(Math.hypot(p.x-drag.from.x,p.y-drag.from.y)>6)drag.moved=true});
-function release(e){if(!drag||e.pointerId!==drag.id)return;Composite.remove(engine.world,drag.link);drag.l.el.classList.remove('held');if(!drag.moved&&e.type==='pointerup')kick(drag.l,.8);drag=null;rest=0}
+  if(e.pointerId!==drag.id)return;const p=point(e);if(soft){drag.x=p.x;drag.y=p.y;if(Math.hypot(p.x-drag.from.x,p.y-drag.from.y)>6)drag.moved=true;return}drag.link.pointA={x:Math.max(0,Math.min(W,p.x)),y:Math.max(0,Math.min(H,p.y))};if(Math.hypot(p.x-drag.from.x,p.y-drag.from.y)>6)drag.moved=true});
+function release(e){if(!drag||e.pointerId!==drag.id)return;if(soft){drag.l.el.classList.remove('held');if(!drag.moved&&e.type==='pointerup'){drag.l.vy=-size*.16;drag.l.va=(Math.random()-.5)*.25}drag=null;rest=0;return}Composite.remove(engine.world,drag.link);drag.l.el.classList.remove('held');if(!drag.moved&&e.type==='pointerup')kick(drag.l,.8);drag=null;rest=0}
 svg.addEventListener('pointerup',release);svg.addEventListener('pointercancel',release);
 function kick(l,k=1){Body.setVelocity(l.body,{x:(Math.random()-.5)*14*k,y:-(16+Math.random()*12)*k});Body.setAngularVelocity(l.body,(Math.random()-.5)*.35*k)}
-document.getElementById('toss').onclick=()=>{rest=0;letters.forEach(l=>kick(l))};
+document.getElementById('toss').onclick=()=>{rest=0;soft?letters.forEach(q=>{q.vy=-size*(.1+Math.random()*.1);q.va=(Math.random()-.5)*.3}):letters.forEach(l=>kick(l))};
 new IntersectionObserver(a=>{seen=a[0].isIntersecting}).observe(stage);
-let t;new ResizeObserver(()=>{const w=stage.clientWidth,h=stage.clientHeight-under();if(!w||(w===W&&h===H))return;if(!W||!free){start(false);return}clearTimeout(t);t=setTimeout(()=>start(true),200)}).observe(stage);
+let t;new ResizeObserver(()=>{const w=stage.clientWidth,h=stage.clientHeight;if(!w||(w===W&&h===H))return;if(!W||!free){start(false);return}clearTimeout(t);t=setTimeout(()=>start(true),120)}).observe(stage);
 requestAnimationFrame(n=>{last=n;requestAnimationFrame(frame)});
 }

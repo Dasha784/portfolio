@@ -1,5 +1,5 @@
 const $=(s,r=document)=>r.querySelector(s),$$=(s,r=document)=>[...r.querySelectorAll(s)];
-const calm=false;
+const calm=false,still=matchMedia('(prefers-reduced-motion:reduce)').matches;
 const root=document.documentElement,views=$$('.view');let cur='home',from='roboty',homeY=0;
 
 /* ── плавна прокрутка колесом і по кнопках */
@@ -8,7 +8,7 @@ if(lenis){const tick=t=>{lenis.raf(t);requestAnimationFrame(tick)};requestAnimat
 const ease=t=>t<.5?4*t*t*t:1-Math.pow(-2*t+2,3)/2;
 function go(y,fast){y=Math.max(0,Math.min(y,document.documentElement.scrollHeight-innerHeight));
   if(!lenis){scrollTo({top:y,behavior:fast?'auto':'smooth'});return}
-  lenis.resize();lenis.scrollTo(y,fast?{immediate:true,force:true}:{duration:Math.min(1.5,.75+Math.abs(y-scrollY)/6000),easing:ease,force:true})}
+  lenis.resize();lenis.scrollTo(y,fast?{immediate:true,force:true}:{duration:Math.min(1,.55+Math.abs(y-scrollY)/9000),easing:ease,force:true})}
 history.scrollRestoration='manual';
 
 /* ── сторінки: #sajty, #case-bhcm, #kontakty … */
@@ -21,14 +21,14 @@ function route(back,to){
   if(change){
     if(was==='home')homeY=scrollY;
     if(was!=='home'&&!was.startsWith('case-'))from=was;else if(was==='home')from='roboty';
-    views.forEach(x=>{x.hidden=x!==v;x.classList.remove('out')});cur=name;v.style.animation=back||root.classList.contains('vt')?'none':'';
+    views.forEach(x=>{x.hidden=x!==v;x.classList.remove('out')});cur=name;v.style.animation=back?'none':'';if(name.startsWith('case-'))$$('img',v).forEach(i=>i.loading='eager');
     if(name.startsWith('case-'))follow(v,name);
     v.classList.remove('past');
     const h=$('h1',v);document.title=(name==='home'?'':h.textContent+' · ')+'Дар’я Шерстюк. Портфоліо';
   }
   if(name==='home'){const a=id!=='home'&&document.getElementById(id);go(back&&change?homeY:a?a.getBoundingClientRect().top+scrollY:0,change)}
   else go(0,true);
-  tint();if(change&&v.canvas)v.canvas.enter(back)
+  tint();show();if(change&&v.canvas)v.canvas.enter(back)
 }
 // наступна робота береться з того розділу, звідки зайшли; після останньої пропонуємо наступний розділ
 function follow(v,name){$('.back',v).href='#'+from;const o=ORD[from];if(!o)return;
@@ -37,19 +37,20 @@ let busy=false,touched=false;['pointerdown','wheel','keydown','touchstart'].forE
 function open(h,src){const t=h.slice(1),v=$('#v-'+CSS.escape(t)),next=v?t:'home',key=src?.dataset.to||'';
   let hit=null;
   const run=()=>{busy=false;const same=next===cur&&next==='home';try{if(!same)history.pushState(null,'',next==='home'?clean():h)}catch{}route(false,t);
-    if(key){hit=$$(`img[data-k="${key}"]`,v).pop();if(hit){hit.loading='eager';show(v);const b=hit.closest('.dec')||hit,phone=innerWidth<=1000,q=(phone?hit:b).getBoundingClientRect();go(q.top+scrollY-(phone?Math.max(76,(innerHeight-q.height)/2):96),true);show(v)}}};
+    if(key){hit=$$(`img[data-k="${key}"]`,v).pop();if(hit){hit.loading='eager';const b=hit.closest('.dec')||hit,phone=innerWidth<=1000,q=(phone?hit:b).getBoundingClientRect();go(q.top+scrollY-(phone?Math.max(76,(innerHeight-q.height)/2):96),true);show(v)}}};
   if(next===cur){run();return}
   if(busy)return;busy=true;
-  const from=src&&(src.matches('.snap')?$('.ph',src):src.matches('.fc')?src:null);
-  if(document.startViewTransition&&from){
-    root.classList.add('vt');from.style.viewTransitionName='shot';
-    const tr=document.startViewTransition(async()=>{from.style.viewTransitionName='';run();const to=src.matches('.fc')?$('.stage',v):hit||$('.ci',v);
-      if(to){to.style.viewTransitionName='shot';if(to.decode)await Promise.race([to.decode().catch(()=>{}),new Promise(r=>setTimeout(r,350))]);tr0=to}});
-    let tr0=null;tr.finished.finally(()=>{if(tr0)tr0.style.viewTransitionName='';from.style.viewTransitionName='';root.classList.remove('vt');busy=false});
-    return}
-  $('#v-'+CSS.escape(cur)).classList.add('out');setTimeout(run,170)}
+  // фото з дошки летить на своє місце в кейсі: копія рухається лише через transform і opacity
+  const im=!still&&src?.matches('.snap')&&$('.ph img',src);
+  if(im?.complete&&im.animate){
+    const b=im.getBoundingClientRect(),w=im.offsetWidth,hh=im.offsetHeight,x=b.x+b.width/2,y=b.y+b.height/2,ang=getComputedStyle(src).getPropertyValue('--r').trim()||'0deg',f=im.cloneNode();
+    f.className='fly-ph';f.removeAttribute('data-k');f.style.cssText=`left:${x-w/2}px;top:${y-hh/2}px;width:${w}px;height:${hh}px;object-fit:${getComputedStyle(im).objectFit}`;document.body.append(f);run();
+    const t=(hit||$('.ci',v)).getBoundingClientRect(),k=Math.max(t.width/w,.2);
+    const an=f.animate([{transform:`rotate(${ang})`,opacity:1},{opacity:1,offset:.6},{transform:`translate(${t.x+t.width/2-x}px,${t.y+t.height/2-y}px) scale(${k})`,opacity:0}],{duration:380,easing:'cubic-bezier(.22,1,.36,1)'});
+    an.onfinish=an.oncancel=()=>f.remove();setTimeout(()=>f.remove(),600);return}
+  $('#v-'+CSS.escape(cur)).classList.add('out');setTimeout(run,still?0:120)}
 document.addEventListener('click',e=>{const a=e.target.closest('a[href^="#"]');if(!a||e.defaultPrevented||e.ctrlKey||e.metaKey||e.shiftKey||e.button)return;e.preventDefault();open(a.getAttribute('href'),a)});
-addEventListener('popstate',()=>{root.classList.add('back-nav');route(true);show($('.view:not([hidden])'));setTimeout(()=>root.classList.remove('back-nav'),80)});
+addEventListener('popstate',()=>{root.classList.add('back-nav');route(true);show($('.view:not([hidden])'));root.classList.remove('back-nav')});
 $('#burger').onclick=()=>{$('#menu').hidden=false;$('#burger').setAttribute('aria-expanded','true');$('#close').focus()};
 const shut=()=>{$('#menu').hidden=true;$('#burger').setAttribute('aria-expanded','false');$('#burger').focus()};
 $('#close').onclick=shut;addEventListener('keydown',e=>{if(e.key==='Escape'&&!$('#menu').hidden)shut()});
@@ -102,9 +103,9 @@ class Canvas{
     // край там, де крайні картки видно повністю; картку не можна закинути далі за край дошки
     this.lx=Math.max(60,315*sx+(397+225)*u-W/2);this.ly=90*sy;this.bx=W/2+this.lx-30*u;this.by=H/2+this.ly-20;this.x=lim(this.x,this.lx);this.y=lim(this.y,this.ly);
     this.gx=(W/2)%this.cell;this.gy=(H/2)%this.cell;this.draw()}
-  enter(back){this.x=this.y=this.vx=this.vy=0;this.to=null;this.z=3;this.c.forEach(a=>{a.ox=a.oy=a.vx=a.vy=0;a.el.style.zIndex=''});this.k=back?1:0;this.fit();if(back)return;
+  enter(back){this.x=this.y=this.vx=this.vy=0;this.to=null;this.z=3;this.c.forEach(a=>{a.ox=a.oy=a.vx=a.vy=0;a.el.style.zIndex=''});this.k=back||still?1:0;this.fit();if(this.k)return;
     const im=this.c.map(a=>{const i=$('img',a.el);i.loading='eager';return i.decode().catch(()=>{})}),run=this.run=Symbol();
-    Promise.race([Promise.all(im),new Promise(r=>setTimeout(r,900))]).then(()=>{if(this.run===run){this.play=true;this.go()}})}
+    Promise.race([Promise.all(im),new Promise(r=>setTimeout(r,250))]).then(()=>{if(this.run===run){this.play=true;this.go()}})}
   go(){if(!this.on){this.on=true;this.last=0;requestAnimationFrame(n=>this.step(n))}}
   step(n){const f=this.last?Math.min(3,(n-this.last)/16.7):1;this.last=n;let live=false;
     if((!this.d||this.d.a)&&this.to){const e=1-Math.pow(.86,f);this.x+=(this.to.x-this.x)*e;this.y+=(this.to.y-this.y)*e;live=Math.abs(this.to.x-this.x)+Math.abs(this.to.y-this.y)>.3;if(!live)this.to=null}
@@ -115,7 +116,7 @@ class Canvas{
         const X=a.x+a.ox,Y=a.y+a.oy,bx=this.bx-a.w/2,by=this.by-a.h/2;if(Math.abs(X)>bx&&X*a.vx>0)a.vx*=-.45;if(Math.abs(Y)>by&&Y*a.vy>0)a.vy*=-.45;if(Math.hypot(a.vx,a.vy)<.1)a.vx=a.vy=0;live=true}
       if(!held){const X=a.x+a.ox,Y=a.y+a.oy,bx=Math.max(Math.abs(a.x),this.bx-a.w/2),by=Math.max(Math.abs(a.y),this.by-a.h/2),q=1-Math.pow(.8,f);if(Math.abs(X)>bx+.5){a.ox+=(lim(X,bx)-X)*q;live=true}if(Math.abs(Y)>by+.5){a.oy+=(lim(Y,by)-Y)*q;live=true}}
       const q=1-Math.pow(held?.72:.84,f),l=held?(a.pull||0):lim(a.vx*.5,10);a.up+=((held?1:0)-a.up)*q;a.lean+=(l-a.lean)*q;if(held)a.pull=(a.pull||0)*Math.pow(.86,f);if(a.up>.004||Math.abs(a.lean)>.03||held)live=true;else a.up=a.lean=0}
-    if(this.k<1&&this.play){this.k=Math.min(1,this.k+.0145*f);live=true;if(this.k===1)this.play=false}
+    if(this.k<1&&this.play){this.k=Math.min(1,this.k+.038*f);live=true;if(this.k===1)this.play=false}
     this.draw();if(live)requestAnimationFrame(q=>this.step(q));else this.on=false}
   // інерція по одній осі: за краєм швидко гасне, і полотно пружно повертається
   axis(p,v,m,f){this[p]+=this[v]*f;const b=lim(this[p],m),o=this[p]-b;this[v]*=Math.pow(o?.6:.95,f);if(o)this[p]=b+o*Math.pow(.86,f);if(Math.abs(this[v])<.08)this[v]=0;if(Math.abs(this[p]-b)<.3)this[p]=b;return !!this[v]||this[p]!==b}
@@ -123,27 +124,29 @@ class Canvas{
     this.g.style.transform=`translate3d(${m(x+this.gx+c/2).toFixed(1)}px,${m(y+this.gy+c/2).toFixed(1)}px,0)`;
     this.t.style.transform=`translate3d(${(x-this.tw/2).toFixed(1)}px,${(y-this.th).toFixed(1)}px,0)`;
     // фото по черзі «лягають» на дошку
-    for(const a of this.c){const p=Math.max(0,Math.min(1,this.k*2.1-a.i*.13)),q=1-Math.pow(1-p,3),d=(1-q);
+    for(const a of this.c){const p=Math.max(0,Math.min(1,this.k*1.45-a.i*.06)),q=1-Math.pow(1-p,3),d=(1-q);
       a.el.style.opacity=p<1?Math.min(1,p*3).toFixed(2):'';
-      a.el.style.transform=`translate3d(${(a.x+a.ox+x-a.w/2).toFixed(1)}px,${(a.y+a.oy+y-a.h/2-d*60).toFixed(1)}px,0) rotate(${(a.r+a.lean+d*(a.i%2?14:-14)).toFixed(2)}deg) scale(${(1+a.up*.07+d*.35).toFixed(3)})`}}
+      a.el.style.transform=`translate3d(${(a.x+a.ox+x-a.w/2).toFixed(1)}px,${(a.y+a.oy+y-a.h/2-d*16).toFixed(1)}px,0) rotate(${(a.r+a.lean+d*(a.i%2?4:-4)).toFixed(2)}deg) scale(${(1+a.up*.07+d*.08).toFixed(3)})`}}
 }
-/* ── поява під час прокрутки */
-const wait=new Set(),io={observe:e=>wait.add(e)};let rq=0;
-const look=()=>{rq=0;const b=innerHeight*.93;wait.forEach(e=>{const q=e.getBoundingClientRect();if((q.width||q.height)&&q.top<b){e.classList.add('on');wait.delete(e)}})};
-const peek=()=>{if(!rq)rq=requestAnimationFrame(look)};addEventListener('scroll',peek,{passive:true});addEventListener('resize',peek);
-const mark=(sel,c,st=0)=>$$(sel).forEach(el=>{el.classList.add(c);if(st){const i=[...el.parentNode.children].filter(x=>x.matches(sel.split(',')[0].split(' ').pop())).indexOf(el);el.style.setProperty('--dl',Math.max(0,i)*st+'ms')}io.observe(el)});
-mark('.view .pad>.h2,.feed .row .h2,.ex,.intro>p,.insp,.sum>*,.steps .big>*,.field>*,.bio>*','rv');
-mark('.facts>div>*','rv');$$('.facts>div').forEach((d,i)=>$$(':scope>*',d).forEach((x,k)=>x.style.setProperty('--dl',i*90+k*60+'ms')));
-mark('.rail .fc','rv',90);mark('.tbl:not(.facts) .cell>*,.tbl.term>div>*','rv');$$('.tbl .cell').forEach(c=>{const i=[...c.parentNode.children].indexOf(c);$$(':scope>*',c).forEach(x=>x.style.setProperty('--dl',i*80+'ms'))});
-$$('.steps .st').forEach((s,i)=>{s.classList.add('rc');s.style.setProperty('--dl',i*170+'ms');io.observe(s)});
-mark('.me,.dec>.full,.dec .duo>img,.ba figure>img','ri');mark('.crabs,.pal,.pat,.phs','rv');
-const show=v=>v&&$$('.rv,.rc,.ri',v).forEach(e=>{const r=e.getBoundingClientRect();if((r.width||r.height)&&r.top<innerHeight*1.2){e.classList.add('on');wait.delete(e)}});
+/* ── поява під час прокрутки: один раз, трохи раніше, ніж блок зайде в екран */
+root.classList.add('js');
+const wait=new Set();
+const reveal=(e,fast)=>{if(!wait.delete(e))return;io.unobserve(e);if(fast){e.classList.add('now');requestAnimationFrame(()=>requestAnimationFrame(()=>e.classList.remove('now')))}e.classList.add('on')};
+const io=new IntersectionObserver(l=>l.forEach(e=>{if(e.isIntersecting)reveal(e.target,e.boundingClientRect.top<innerHeight*.5)}),{threshold:.05,rootMargin:'0px 0px 40px 0px'});
+const mark=(sel,c)=>$$(sel).forEach(e=>{e.classList.add(c);wait.add(e);io.observe(e)});
+// таблиці, картки й підписи з'являються цілком; картинки не ховаємо, лише трохи підсуваємо
+mark('.view .pad>.h2,.feed .row .h2,.ex,.intro>p,.insp,.sum>*,.tbl,.steps,.w8,.bio>*,.rail .fc,.field>*','rv');
+mark('.dec>.full,.dec .duo,.ba figure,.crabs,.pal,.pat,.phs','rt');
+$$('.rail .fc,.bio>*,.field>*,.sum>*').forEach(e=>e.style.setProperty('--dl',Math.min(3,[...e.parentNode.children].indexOf(e))*45+'ms'));
+// страховка: усе, що вже на екрані або вище, показуємо одразу
+const show=()=>wait.forEach(e=>{const b=e.getBoundingClientRect();if((b.width||b.height)&&b.top<innerHeight)reveal(e,true)});
+let sw;addEventListener('scroll',()=>{clearTimeout(sw);sw=setTimeout(show,90)},{passive:true});addEventListener('pageshow',show);addEventListener('resize',show);
 /* ── колір під панелями браузера, як у того блоку, що зараз на екрані */
-function tint(){peek();const h=cur==='home',c=h?(scrollY<innerHeight*.6?'var(--blue)':'var(--cream)'):cur.startsWith('case-')?'#fff':'var(--cream)';if(tint.c!==c){tint.c=c;document.body.style.setProperty('--bg',c);root.style.background=c}
+function tint(){const h=cur==='home',c=h?(scrollY<innerHeight*.6?'var(--blue)':'var(--cream)'):cur.startsWith('case-')?'#fff':'var(--cream)';if(tint.c!==c){tint.c=c;document.body.style.setProperty('--bg',c);root.style.background=c}
   if(cur.startsWith('case-'))$('#v-'+cur).classList.toggle('past',scrollY>innerHeight*.5)}
 addEventListener('scroll',tint,{passive:true});
 /* ── картинки для карток і обкладинок вантажимо заздалегідь, щоб не було порожніх рамок */
-addEventListener('load',()=>setTimeout(async()=>{if(navigator.connection?.saveData)return;for(const i of [...$$('.snap img'),...$$('.ci')]){const p=new Image();p.src=i.src;await p.decode().catch(()=>{});i.loading='eager'}},1200));
+addEventListener('load',()=>setTimeout(async()=>{if(navigator.connection?.saveData)return;for(const i of [...$$('.snap img'),...$$('.ci')]){const p=new Image();p.src=i.src;await p.decode().catch(()=>{});i.loading='eager'}},400));
 $$('.sec').forEach(v=>v.canvas=new Canvas(v));
 if(location.hash&&!$('#v-'+CSS.escape(location.hash.slice(1)))||location.hash==='#home')try{history.replaceState(null,'',clean())}catch{}
 route();if(cur==='home')addEventListener('load',()=>{if(cur==='home'&&!touched)go(0,true)});
