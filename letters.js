@@ -3,6 +3,7 @@ const GLYPHS={"P":{"w":64.8,"d":"M21.5 86.4L6.6 86.4L6.6 13.6L35 13.6Q43.3 13.6 
 const WORD=[...'PoRtFOLiO'];
 const {Engine,Bodies,Body,Composite,Constraint,Vertices}=window.Matter||{};
 const stage=document.getElementById('stage'),svg=document.getElementById('pile');
+const under=()=>{const p=document.createElement('i');p.style.cssText='position:fixed;visibility:hidden;height:100lvh';document.body.append(p);const a=p.offsetHeight;p.style.height='100svh';const b=p.offsetHeight;p.remove();return Math.max(0,a-b)};
 const STEP=1000/120,MAX=52;
 let engine,letters=[],walls=[],W=0,H=0,size,free=false,drag=null,last=0,rest=0,timers=[],seen=true;
 function makeLetter(ch){
@@ -21,7 +22,7 @@ function draw(){for(const l of letters){const {x,y}=l.body.position;l.el.setAttr
 function start(skip){
   if(!window.Matter){stage.classList.add('done','fly');return}
   timers.forEach(clearTimeout);timers=[];drag=null;free=false;stage.classList.remove('done','fly');svg.textContent='';
-  W=stage.clientWidth;H=stage.clientHeight;const phone=W<700;
+  W=stage.clientWidth;H=stage.clientHeight-under();const phone=W<700;
   size=phone?Math.min(W*.31,H*.17):Math.min(W*.161,H*.27);
   engine=Engine.create({gravity:{y:1.5},positionIterations:12,velocityIterations:10});
   const o={isStatic:true,friction:.8,restitution:.2},t=400;
@@ -53,6 +54,6 @@ svg.addEventListener('pointerup',release);svg.addEventListener('pointercancel',r
 function kick(l,k=1){Body.setVelocity(l.body,{x:(Math.random()-.5)*14*k,y:-(16+Math.random()*12)*k});Body.setAngularVelocity(l.body,(Math.random()-.5)*.35*k)}
 document.getElementById('toss').onclick=()=>{rest=0;letters.forEach(l=>kick(l))};
 new IntersectionObserver(a=>{seen=a[0].isIntersecting}).observe(stage);
-let t;new ResizeObserver(()=>{const w=stage.clientWidth,h=stage.clientHeight;if(!w||(w===W&&h===H))return;if(!W||!free){start(false);return}clearTimeout(t);t=setTimeout(()=>start(true),200)}).observe(stage);
+let t;new ResizeObserver(()=>{const w=stage.clientWidth,h=stage.clientHeight-under();if(!w||(w===W&&h===H))return;if(!W||!free){start(false);return}clearTimeout(t);t=setTimeout(()=>start(true),200)}).observe(stage);
 requestAnimationFrame(n=>{last=n;requestAnimationFrame(frame)});
 }
