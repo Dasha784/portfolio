@@ -1,25 +1,39 @@
 const $=(s,r=document)=>r.querySelector(s),$$=(s,r=document)=>[...r.querySelectorAll(s)];
-const calm=matchMedia('(prefers-reduced-motion:reduce)').matches;
+const calm=false;
 const views=$$('.view');let cur='home',from='roboty',homeY=0;
 
+/* ── плавна прокрутка колесом і по кнопках */
+const lenis=window.Lenis?new Lenis({respectReducedMotion:false,lerp:.11,wheelMultiplier:1.05,prevent:n=>!!n.closest?.('.stage,.sec aside,#menu')}):null;
+if(lenis){const tick=t=>{lenis.raf(t);requestAnimationFrame(tick)};requestAnimationFrame(tick)}
+const ease=t=>t<.5?4*t*t*t:1-Math.pow(-2*t+2,3)/2;
+function go(y,fast){y=Math.max(0,Math.min(y,document.documentElement.scrollHeight-innerHeight));
+  if(!lenis){scrollTo({top:y,behavior:fast?'auto':'smooth'});return}
+  lenis.resize();lenis.scrollTo(y,fast?{immediate:true,force:true}:{duration:Math.min(1.5,.75+Math.abs(y-scrollY)/6000),easing:ease,force:true})}
+history.scrollRestoration='manual';
+
 /* ── сторінки: #sajty, #case-bhcm, #kontakty … */
-function route(){
+function route(back){
   const id=location.hash.slice(1)||'home';let v=$('#v-'+CSS.escape(id));const name=v?id:'home';v=v||$('#v-home');
   $('#menu').hidden=true;$('#burger').setAttribute('aria-expanded','false');
   const was=cur,change=name!==cur;
   if(change){
+    if(was==='home')homeY=scrollY;
     if(was!=='home'&&!was.startsWith('case-'))from=was;else if(was==='home')from='roboty';
-    views.forEach(x=>x.hidden=x!==v);cur=name;
+    views.forEach(x=>{x.hidden=x!==v;x.classList.remove('out')});cur=name;
     if(name.startsWith('case-'))$('.back',v).href='#'+from;
     const h=$('h1',v);document.title=(name==='home'?'':h.textContent+' · ')+'Дар’я Шерстюк. Портфоліо';
   }
-  if(name==='home'){const a=id!=='home'&&document.getElementById(id);if(a)a.scrollIntoView({behavior:change||calm?'auto':'smooth'});else scrollTo({top:0,behavior:change||calm?'auto':'smooth'})}
-  else scrollTo(0,0);
+  if(name==='home'){const a=id!=='home'&&document.getElementById(id);go(back&&change?homeY:a?a.getBoundingClientRect().top+scrollY:0,change)}
+  else go(0,true);
   if(change&&v.canvas)v.canvas.enter();
 }
-addEventListener('hashchange',route);
-// повторний клік по тому самому посиланню теж має прокрутити
-document.addEventListener('click',e=>{const a=e.target.closest('a[href^="#"]');if(a&&a.getAttribute('href')===location.hash)route()});
+let busy=false;
+function open(h){const t=h.slice(1),v=$('#v-'+CSS.escape(t)),next=v?t:'home';
+  const run=()=>{busy=false;try{history.pushState(null,'',h)}catch{location.hash=h;return}route()};
+  if(next===cur){run();return}
+  if(busy)return;busy=true;$('#v-'+CSS.escape(cur)).classList.add('out');setTimeout(run,170)}
+document.addEventListener('click',e=>{const a=e.target.closest('a[href^="#"]');if(!a||e.defaultPrevented||e.ctrlKey||e.metaKey||e.shiftKey||e.button)return;e.preventDefault();open(a.getAttribute('href'))});
+addEventListener('popstate',()=>route(true));
 $('#burger').onclick=()=>{$('#menu').hidden=false;$('#burger').setAttribute('aria-expanded','true');$('#close').focus()};
 const shut=()=>{$('#menu').hidden=true;$('#burger').setAttribute('aria-expanded','false');$('#burger').focus()};
 $('#close').onclick=shut;addEventListener('keydown',e=>{if(e.key==='Escape'&&!$('#menu').hidden)shut()});
@@ -84,4 +98,4 @@ class Canvas{
       a.el.style.transform=`translate3d(${(a.x*q+x-a.w/2).toFixed(1)}px,${(a.y*q+y-a.h/2).toFixed(1)}px,0) rotate(${a.r})`})}
 }
 $$('.sec').forEach(v=>v.canvas=new Canvas(v));
-route();
+route(false);if(location.hash)addEventListener('load',()=>{if(cur==='home'){const x=document.getElementById(location.hash.slice(1));if(x)go(x.getBoundingClientRect().top+scrollY,true)}});

@@ -3,7 +3,6 @@ const GLYPHS={"P":{"w":64.8,"d":"M21.5 86.4L6.6 86.4L6.6 13.6L35 13.6Q43.3 13.6 
 const WORD=[...'PoRtFOLiO'];
 const {Engine,Bodies,Body,Composite,Constraint,Vertices}=window.Matter||{};
 const stage=document.getElementById('stage'),svg=document.getElementById('pile');
-const calm=matchMedia('(prefers-reduced-motion:reduce)').matches;
 const STEP=1000/120,MAX=52;
 let engine,letters=[],walls=[],W=0,H=0,size,free=false,drag=null,last=0,rest=0,timers=[],seen=true;
 function makeLetter(ch){
@@ -30,7 +29,7 @@ function start(skip){
   Composite.add(engine.world,walls);letters=WORD.map(makeLetter);
   if(phone){arc(letters.slice(0,4),H*.34,W*1.6,-size*.02);arc(letters.slice(4),H*.34+size*1.02,W*1.6,-size*.03)}else arc(letters,H*.46,W*1.32,-size*.026);
   draw();
-  if(skip||calm){drop();for(let i=0;i<900;i++)tick();draw();stage.classList.add('done')}
+  if(skip){drop();for(let i=0;i<900;i++)tick();draw();stage.classList.add('done')}
   else timers.push(setTimeout(drop,1400),setTimeout(()=>stage.classList.add('done'),2500));
 }
 function drop(){free=true;rest=0;stage.classList.add('fly');letters.forEach(l=>{Composite.add(engine.world,l.body);Body.setVelocity(l.body,{x:(W/2-l.body.position.x)*.011+(Math.random()-.5)*3,y:-4-Math.random()*9});Body.setAngularVelocity(l.body,(Math.random()-.5)*.16)})}
@@ -46,7 +45,7 @@ svg.addEventListener('pointerdown',e=>{const l=find(e);if(!l||drag||!free)return
   Composite.add(engine.world,link);l.el.classList.add('held');svg.append(l.el);drag={l,link,id:e.pointerId,from:p,moved:false};rest=0});
 svg.addEventListener('pointermove',e=>{
   if(!drag){ // мишка легенько штовхає літери, коли проходить повз
-    if(e.pointerType==='mouse'&&free&&!calm){const l=find(e),m=Math.hypot(e.movementX,e.movementY);if(l&&m>3){const k=Math.min(m,30)/m*.16,v=l.body.velocity;Body.setVelocity(l.body,{x:v.x+e.movementX*k,y:v.y+e.movementY*k-.5});rest=0}}
+    if(e.pointerType==='mouse'&&free){const l=find(e),m=Math.hypot(e.movementX,e.movementY);if(l&&m>3){const k=Math.min(m,30)/m*.16,v=l.body.velocity;Body.setVelocity(l.body,{x:v.x+e.movementX*k,y:v.y+e.movementY*k-.5});rest=0}}
     return}
   if(e.pointerId!==drag.id)return;const p=point(e);drag.link.pointA={x:Math.max(0,Math.min(W,p.x)),y:Math.max(0,Math.min(H,p.y))};if(Math.hypot(p.x-drag.from.x,p.y-drag.from.y)>6)drag.moved=true});
 function release(e){if(!drag||e.pointerId!==drag.id)return;Composite.remove(engine.world,drag.link);drag.l.el.classList.remove('held');if(!drag.moved&&e.type==='pointerup')kick(drag.l,.8);drag=null;rest=0}
@@ -54,6 +53,6 @@ svg.addEventListener('pointerup',release);svg.addEventListener('pointercancel',r
 function kick(l,k=1){Body.setVelocity(l.body,{x:(Math.random()-.5)*14*k,y:-(16+Math.random()*12)*k});Body.setAngularVelocity(l.body,(Math.random()-.5)*.35*k)}
 document.getElementById('toss').onclick=()=>{rest=0;letters.forEach(l=>kick(l))};
 new IntersectionObserver(a=>{seen=a[0].isIntersecting}).observe(stage);
-let t;new ResizeObserver(()=>{const w=stage.clientWidth,h=stage.clientHeight;if(!w||(w===W&&h===H))return;if(!W){start(false);return}clearTimeout(t);t=setTimeout(()=>start(true),200)}).observe(stage);
+let t;new ResizeObserver(()=>{const w=stage.clientWidth,h=stage.clientHeight;if(!w||(w===W&&h===H))return;if(!W||!free){start(false);return}clearTimeout(t);t=setTimeout(()=>start(true),200)}).observe(stage);
 requestAnimationFrame(n=>{last=n;requestAnimationFrame(frame)});
 }
